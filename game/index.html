@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>星月小镇 · 找不同</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;background:linear-gradient(160deg,#1b2340,#2c3a6e 55%,#4a5aa8);min-height:100vh;color:#fff;padding:18px}
+  .wrap{max-width:1280px;margin:0 auto}
+  header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
+  h1{font-size:30px;letter-spacing:2px}
+  h1 .moon{color:#ffd76e}
+  .sub{opacity:.85;font-size:14px;margin-top:4px}
+  .levels{display:flex;gap:8px;flex-wrap:wrap}
+  .lv{border:2px solid rgba(255,255,255,.35);background:rgba(255,255,255,.08);color:#fff;padding:7px 14px;border-radius:999px;cursor:pointer;font-size:14px;transition:.15s}
+  .lv:hover{background:rgba(255,255,255,.2)}
+  .lv.on{background:#ffd76e;color:#333;border-color:#ffd76e;font-weight:700}
+  .lv.done::after{content:" ✓";color:#7ee787}
+  .lv.on.done::after{color:#1a7f37}
+  .hud{display:flex;gap:12px;flex-wrap:wrap;margin:16px 0;align-items:stretch}
+  .card{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.18);border-radius:14px;padding:10px 18px;text-align:center;min-width:118px}
+  .card .k{font-size:12px;opacity:.8;letter-spacing:2px}
+  .card .v{font-size:26px;font-weight:800;margin-top:2px}
+  .card.remain .v{color:#ffd76e}
+  .btns{display:flex;gap:10px;align-items:center;margin-left:auto;flex-wrap:wrap}
+  button.act{border:none;border-radius:12px;padding:12px 20px;font-size:15px;font-weight:700;cursor:pointer;transition:.15s}
+  button.act:hover{transform:translateY(-1px)}
+  .hint{background:#ffd76e;color:#333}
+  .ghost{background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.3)}
+  .bar{height:10px;background:rgba(255,255,255,.15);border-radius:99px;overflow:hidden;margin-bottom:14px}
+  .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#7ee787,#ffd76e);border-radius:99px;transition:width .4s}
+  .stage{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .panel{background:#fff;border-radius:18px;padding:10px;box-shadow:0 14px 40px rgba(0,0,0,.35);position:relative}
+  .panel .tag{position:absolute;top:18px;left:18px;background:rgba(20,26,52,.72);color:#fff;font-size:13px;padding:4px 12px;border-radius:99px;z-index:2;letter-spacing:2px}
+  canvas{width:100%;height:auto;display:block;border-radius:12px;cursor:pointer}
+  .msg{text-align:center;font-size:17px;margin:14px 0 4px;min-height:26px;font-weight:600}
+  .keys{text-align:center;opacity:.7;font-size:13px;margin-top:6px}
+  .overlay{position:fixed;inset:0;background:rgba(10,14,34,.66);display:none;align-items:center;justify-content:center;z-index:9}
+  .overlay.show{display:flex}
+  .win{background:#fff;color:#222;border-radius:22px;padding:36px 44px;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.4)}
+  .win h2{font-size:32px;margin-bottom:8px}
+  .win .stars{font-size:40px;color:#f5b301;letter-spacing:6px}
+  .win p{margin:8px 0 18px;color:#555;font-size:16px}
+  .shake{animation:sh .35s}
+  @keyframes sh{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+  @media(max-width:820px){.stage{grid-template-columns:1fr}h1{font-size:24px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1><span class="moon">☾</span> 星月小镇 · 找不同</h1>
+      <div class="sub">左右两幅图有 <b id="totalTxt">7</b> 处不一样，点出来吧！点错扣分哦。</div>
+    </div>
+    <nav class="levels" id="levels"></nav>
+  </header>
+
+  <div class="hud">
+    <div class="card remain"><div class="k">还剩不同</div><div class="v" id="remain">7</div></div>
+    <div class="card"><div class="k">已找到</div><div class="v" id="found">0</div></div>
+    <div class="card"><div class="k">用时</div><div class="v" id="time">0:00</div></div>
+    <div class="card"><div class="k">分数</div><div class="v" id="score">0</div></div>
+    <div class="card"><div class="k">点错</div><div class="v" id="miss">0</div></div>
+    <div class="btns">
+      <button class="act hint" id="hintBtn">💡 提示 (<span id="hintN">3</span>)</button>
+      <button class="act ghost" id="restartBtn">↺ 重开</button>
+      <button class="act ghost" id="soundBtn">🔊 声音</button>
+    </div>
+  </div>
+  <div class="bar"><i id="prog"></i></div>
+
+  <div class="stage">
+    <div class="panel" id="panelL"><span class="tag">左 图</span><canvas id="cvL" width="800" height="600"></canvas></div>
+    <div class="panel" id="panelR"><span class="tag">右 图</span><canvas id="cvR" width="800" height="600"></canvas></div>
+  </div>
+  <div class="msg" id="msg">仔细看，云朵、颜色、小东西都可能不一样 👀</div>
+  <div class="keys">快捷键：H 提示 · R 重开 · 1–6 切关卡</div>
+</div>
+
+<div class="overlay" id="overlay">
+  <div class="win">
+    <div class="stars" id="stars">★★★</div>
+    <h2 id="winTitle">全部找到啦！🎉</h2>
+    <p id="winInfo"></p>
+    <button class="act hint" id="nextBtn">下一关 →</button>
+    <button class="act ghost" id="againBtn" style="color:#333;border-color:#ccc">再玩一次</button>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* ============ 绘图工具 ============ */
+const W=800,H=600;
+function rr(c,x,y,w,h,r){c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath();}
+function circ(c,x,y,r,col){c.fillStyle=col;c.beginPath();c.arc(x,y,r,0,7);c.fill();}
+function ell(c,x,y,rx,ry,col){c.fillStyle=col;c.beginPath();c.ellipse(x,y,rx,ry,0,0,7);c.fill();}
+function tri(c,x1,y1,x2,y2,x3,y3,col){c.fillStyle=col;c.beginPath();c.moveTo(x1,y1);c.lineTo(x2,y2);c.lineTo(x3,y3);c.closePath();c.fill();}
+function rect(c,x,y,w,h,col){c.fillStyle=col;c.fillRect(x,y,w,h);}
+
+/* ============ 元素绘制（原创扁平风） ============ */
+const DRAW={
+  sun(c,o){circ(c,o.x,o.y,o.s,"#ffd76e");c.strokeStyle="#ffb703";c.lineWidth=6;c.lineCap="round";
+    for(let i=0;i<8;i++){const a=i*Math.PI/4;c.beginPath();c.moveTo(o.x+Math.cos(a)*(o.s+8),o.y+Math.sin(a)*(o.s+8));c.lineTo(o.x+Math.cos(a)*(o.s+24),o.y+Math.sin(a)*(o.s+24));c.stroke();}
+    circ(c,o.x-o.s*.35,o.y-4,4,"#8a5a00");circ(c,o.x+o.s*.35,o.y-4,4,"#8a5a00");
+    c.strokeStyle="#8a5a00";c.lineWidth=4;c.beginPath();c.arc(o.x,o.y+4,o.s*.45,.15*Math.PI,.85*Math.PI);c.stroke();},
+  moon(c,o){circ(c,o.x,o.y,o.s,"#ffe9a8");circ(c,o.x+o.s*.45,o.y-o.s*.25,o.s*.82,o.sky||"#26315e");
+    circ(c,o.x-o.s*.3,o.y+o.s*.35,4,"#e8c96a");},
+  cloud(c,o){const col=o.col||"#ffffff";ell(c,o.x,o.y,o.s,o.s*.42,col);ell(c,o.x-o.s*.55,o.y+6,o.s*.6,o.s*.34,col);ell(c,o.x+o.s*.55,o.y+6,o.s*.62,o.s*.36,col);ell(c,o.x,o.y-o.s*.28,o.s*.55,o.s*.4,col);},
+  star(c,o){c.fillStyle=o.col||"#ffe9a8";c.beginPath();for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5,r=i%2?o.s*.45:o.s;c[i?"lineTo":"moveTo"](o.x+Math.cos(a)*r,o.y+Math.sin(a)*r);}c.closePath();c.fill();},
+  mountain(c,o){tri(c,o.x-o.s,o.y,o.x,o.y-o.s*1.15,o.x+o.s,o.y,o.col||"#7d8fc4");
+    tri(c,o.x-o.s*.28,o.y-o.s*.83,o.x,o.y-o.s*1.15,o.x+o.s*.28,o.y-o.s*.83,"#ffffff");},
+  house(c,o){const s=o.s;rect(c,o.x-s*.7,o.y-s*.5,s*1.4,s*1.1,o.col||"#fff3e0");
+    tri(c,o.x-s*.85,o.y-s*.5,o.x,o.y-s*1.25,o.x+s*.85,o.y-s*.5,o.roof||"#e4572e");
+    rect(c,o.x-s*.16,o.y+s*.05,s*.32,s*.55,"#8d5a3b");circ(c,o.x+s*.08,o.y+s*.32,4,"#ffd76e");
+    rect(c,o.x-s*.55,o.y-s*.28,s*.3,s*.3,"#aee3ff");rect(c,o.x+s*.25,o.y-s*.28,s*.3,s*.3,"#aee3ff");
+    rect(c,o.x+s*.42,o.y-s*1.05,s*.18,s*.45,"#b08968");},
+  tree(c,o){rect(c,o.x-7,o.y,o.s*.16,o.s*.7,"#8d5a3b");
+    circ(c,o.x,o.y-o.s*.55,o.s*.62,o.col||"#3fae6a");circ(c,o.x-o.s*.5,o.y-o.s*.2,o.s*.42,o.col||"#3fae6a");circ(c,o.x+o.s*.5,o.y-o.s*.2,o.s*.42,o.col||"#3fae6a");
+    if(o.fruit){[[-.3,-.7],[.25,-.85],[.05,-.35],[-.55,-.25],[.5,-.3]].forEach(p=>circ(c,o.x+p[0]*o.s,o.y+p[1]*o.s,7,o.fruit));}},
+  pine(c,o){rect(c,o.x-6,o.y,12,o.s*.4,"#7a4a2b");
+    for(let i=0;i<3;i++){const w=o.s*(1-i*.24),y=o.y-i*o.s*.42;tri(c,o.x-w/2,y,o.x,y-o.s*.75,o.x+w/2,y,o.col||"#2e7d5b");}
+    if(o.snow){tri(c,o.x-o.s*.16,o.y-o.s*1.28,o.x,o.y-o.s*1.59,o.x+o.s*.16,o.y-o.s*1.28,"#fff");}},
+  flower(c,o){c.strokeStyle="#3fae6a";c.lineWidth=5;c.beginPath();c.moveTo(o.x,o.y);c.lineTo(o.x,o.y-o.s);c.stroke();
+    for(let i=0;i<6;i++){const a=i*Math.PI/3;ell(c,o.x+Math.cos(a)*o.s*.34,o.y-o.s+Math.sin(a)*o.s*.34,o.s*.3,o.s*.2,o.col||"#ff7bac");}
+    circ(c,o.x,o.y-o.s,o.s*.26,"#ffd76e");},
+  grass(c,o){c.strokeStyle=o.col||"#4caf6d";c.lineWidth=5;c.lineCap="round";
+    [-14,-5,4,13].forEach((dx,i)=>{c.beginPath();c.moveTo(o.x+dx,o.y);c.quadraticCurveTo(o.x+dx*1.4,o.y-o.s*.7,o.x+dx+(i-1.5)*7,o.y-o.s);c.stroke();});},
+  boat(c,o){const s=o.s;c.fillStyle=o.col||"#e4572e";c.beginPath();c.moveTo(o.x-s,o.y);c.lineTo(o.x+s,o.y);c.lineTo(o.x+s*.7,o.y+s*.45);c.lineTo(o.x-s*.7,o.y+s*.45);c.closePath();c.fill();
+    rect(c,o.x-3,o.y-s*1.25,6,s*1.25,"#8d5a3b");tri(c,o.x+6,o.y-s*1.25,o.x+6,o.y-s*.15,o.x+s*.75,o.y-s*.15,"#ffffff");
+    tri(c,o.x-6,o.y-s*1.05,o.x-6,o.y-s*.15,o.x-s*.6,o.y-s*.15,"#ffe9a8");
+    if(o.flag)tri(c,o.x+3,o.y-s*1.25,o.x+3,o.y-s*1.02,o.x+s*.42,o.y-s*1.14,o.flag);},
+  wave(c,o){c.strokeStyle=o.col||"rgba(255,255,255,.75)";c.lineWidth=6;c.lineCap="round";c.beginPath();
+    for(let i=0;i<=4;i++){const x=o.x-o.s+i*o.s/2,y=o.y+(i%2?-9:0);i?c.quadraticCurveTo(x-o.s/4,y-14,x,y):c.moveTo(x,y);}c.stroke();},
+  lamp(c,o){rect(c,o.x-4,o.y-o.s,8,o.s,"#3b4468");circ(c,o.x,o.y-o.s-16,17,o.col||"#ffd76e");
+    c.strokeStyle="#3b4468";c.lineWidth=5;c.beginPath();c.arc(o.x,o.y-o.s-16,20,Math.PI,0);c.stroke();
+    circ(c,o.x,o.y-o.s-16,26,"rgba(255,215,110,.22)");},
+  cat(c,o){const s=o.s,col=o.col||"#f4a259";
+    ell(c,o.x,o.y,s*.75,s*.5,col);circ(c,o.x+s*.62,o.y-s*.42,s*.42,col);
+    tri(c,o.x+s*.32,o.y-s*.72,o.x+s*.42,o.y-s*1.08,o.x+s*.62,o.y-s*.8,col);
+    tri(c,o.x+s*.66,o.y-s*.8,o.x+s*.9,o.y-s*1.05,o.x+s*.95,o.y-s*.66,col);
+    c.strokeStyle=col;c.lineWidth=s*.2;c.lineCap="round";c.beginPath();c.moveTo(o.x-s*.7,o.y);c.quadraticCurveTo(o.x-s*1.25,o.y-s*.5,o.x-s*1.05,o.y-s*1.0);c.stroke();
+    circ(c,o.x+s*.52,o.y-s*.48,4,"#333");circ(c,o.x+s*.78,o.y-s*.48,4,"#333");
+    ell(c,o.x+s*.65,o.y-s*.3,5,4,"#e56b8c");
+    if(o.bow){tri(c,o.x+s*.35,o.y-s*.95,o.x+s*.35,o.y-s*.7,o.x+s*.12,o.y-s*.82,o.bow);tri(c,o.x+s*.35,o.y-s*.95,o.x+s*.35,o.y-s*.7,o.x+s*.58,o.y-s*.82,o.bow);circ(c,o.x+s*.35,o.y-s*.82,5,o.bow);}},
+  bird(c,o){const col=o.col||"#5b8def";ell(c,o.x,o.y,o.s,o.s*.68,col);circ(c,o.x+o.s*.75,o.y-o.s*.45,o.s*.48,col);
+    tri(c,o.x+o.s*1.15,o.y-o.s*.45,o.x+o.s*1.5,o.y-o.s*.3,o.x+o.s*1.12,o.y-o.s*.18,"#ffb703");
+    ell(c,o.x-o.s*.1,o.y,o.s*.55,o.s*.34,"rgba(255,255,255,.55)");
+    tri(c,o.x-o.s*.85,o.y,o.x-o.s*1.4,o.y-o.s*.4,o.x-o.s*1.3,o.y+o.s*.3,col);
+    circ(c,o.x+o.s*.85,o.y-o.s*.55,4,"#222");},
+  balloon(c,o){ell(c,o.x,o.y,o.s*.78,o.s,o.col||"#ff5d8f");
+    ell(c,o.x-o.s*.3,o.y-o.s*.35,o.s*.22,o.s*.34,"rgba(255,255,255,.5)");
+    tri(c,o.x-7,o.y+o.s,o.x+7,o.y+o.s,o.x,o.y+o.s+14,o.col||"#ff5d8f");
+    c.strokeStyle="rgba(60,60,90,.7)";c.lineWidth=3;c.beginPath();c.moveTo(o.x,o.y+o.s+14);
+    c.quadraticCurveTo(o.x+16,o.y+o.s+48,o.x-4,o.y+o.s+86);c.stroke();},
+  mushroom(c,o){rect(c,o.x-o.s*.28,o.y-o.s*.55,o.s*.56,o.s*.55,"#fff3e0");
+    c.fillStyle=o.col||"#e4572e";c.beginPath();c.arc(o.x,o.y-o.s*.5,o.s*.85,Math.PI,0);c.closePath();c.fill();
+    circ(c,o.x-o.s*.4,o.y-o.s*.85,7,"#fff");circ(c,o.x+o.s*.3,o.y-o.s*1.05,6,"#fff");circ(c,o.x+o.s*.05,o.y-o.s*.68,5,"#fff");},
+  tent(c,o){tri(c,o.x-o.s,o.y,o.x,o.y-o.s*1.15,o.x+o.s,o.y,o.col||"#f4a259");
+    tri(c,o.x-o.s*.34,o.y,o.x,o.y-o.s*.72,o.x+o.s*.34,o.y,"#7a4a2b");
+    tri(c,o.x,o.y-o.s*1.15,o.x,o.y-o.s*1.42,o.x+o.s*.4,o.y-o.s*1.28,"#ff5d8f");},
+  fire(c,o){ell(c,o.x,o.y,34,12,"#8d5a3b");ell(c,o.x,o.y-4,30,10,"#a06a42");
+    const fl=(h,w,col,dx)=>{c.fillStyle=col;c.beginPath();c.moveTo(o.x+dx-w,o.y-6);
+      c.quadraticCurveTo(o.x+dx-w,o.y-h*.55,o.x+dx,o.y-h);c.quadraticCurveTo(o.x+dx+w,o.y-h*.55,o.x+dx+w,o.y-6);c.closePath();c.fill();};
+    fl(o.s,26,"#f27022",0);fl(o.s*.72,18,"#ffb703",2);fl(o.s*.45,11,"#ffe9a8",0);},
+  snowman(c,o){ell(c,o.x,o.y+6,o.s*.7,o.s*.16,"rgba(140,170,220,.35)");
+    circ(c,o.x,o.y-o.s*.45,o.s*.62,"#fff");circ(c,o.x,o.y-o.s*1.35,o.s*.45,"#fff");
+    c.strokeStyle="#b9d4f2";c.lineWidth=4;c.beginPath();c.arc(o.x,o.y-o.s*.45,o.s*.62,0,7);c.stroke();
+    c.beginPath();c.arc(o.x,o.y-o.s*1.35,o.s*.45,0,7);c.stroke();
+    circ(c,o.x-o.s*.16,o.y-o.s*1.45,4,"#333");circ(c,o.x+o.s*.16,o.y-o.s*1.45,4,"#333");
+    tri(c,o.x,o.y-o.s*1.34,o.x+o.s*.5,o.y-o.s*1.26,o.x,o.y-o.s*1.2,"#f27022");
+    rect(c,o.x-o.s*.42,o.y-o.s*1.78,o.s*.84,9,o.col||"#e4572e");
+    c.strokeStyle="#8d5a3b";c.lineWidth=6;c.lineCap="round";
+    c.beginPath();c.moveTo(o.x-o.s*.5,o.y-o.s*.7);c.lineTo(o.x-o.s*1.05,o.y-o.s*1.15);c.stroke();
+    c.beginPath();c.moveTo(o.x+o.s*.5,o.y-o.s*.7);c.lineTo(o.x+o.s*1.05,o.y-o.s*1.15);c.stroke();
+    circ(c,o.x,o.y-o.s*.62,5,"#333");circ(c,o.x,o.y-o.s*.38,5,"#333");},
+  lantern(c,o){c.strokeStyle="rgba(255,255,255,.6)";c.lineWidth=3;c.beginPath();c.moveTo(o.x,o.y-o.s*1.7);c.lineTo(o.x,o.y-o.s);c.stroke();
+    ell(c,o.x,o.y,o.s*.72,o.s,o.col||"#ff5d5d");ell(c,o.x,o.y,o.s*.4,o.s,"rgba(255,255,255,.25)");
+    rect(c,o.x-14,o.y-o.s-7,28,9,"#ffd76e");rect(c,o.x-14,o.y+o.s-2,28,9,"#ffd76e");
+    c.strokeStyle="#ffd76e";c.lineWidth=4;c.beginPath();c.moveTo(o.x,o.y+o.s+7);c.lineTo(o.x,o.y+o.s+30);c.stroke();},
+  stall(c,o){const s=o.s;rect(c,o.x-s*.85,o.y-s*.15,s*1.7,s*.95,"#a06a42");
+    rect(c,o.x-s*.95,o.y-s*.32,s*1.9,16,"#8d5a3b");
+    for(let i=0;i<6;i++)rect(c,o.x-s*.95+i*s*.32,o.y-s*1.05,s*.16,s*.55,i%2?(o.col||"#ff5d5d"):"#ffffff");
+    tri(c,o.x-s*1.05,o.y-s*.5,o.x,o.y-s*1.2,o.x+s*1.05,o.y-s*.5,"rgba(0,0,0,0)");
+    [-.6,-.2,.2,.6].forEach((dx,i)=>circ(c,o.x+dx*s,o.y+s*.25,13,["#ffb703","#ff7bac","#7ee787","#5b8def"][i]));},
+  fish(c,o){ell(c,o.x,o.y,o.s,o.s*.55,o.col||"#ffb703");
+    tri(c,o.x-o.s*.85,o.y,o.x-o.s*1.45,o.y-o.s*.6,o.x-o.s*1.45,o.y+o.s*.6,o.col||"#ffb703");
+    circ(c,o.x+o.s*.55,o.y-o.s*.15,5,"#222");ell(c,o.x+o.s*.05,o.y+o.s*.1,o.s*.3,o.s*.2,"rgba(255,255,255,.5)");},
+  butterfly(c,o){const col=o.col||"#b388ff";
+    ell(c,o.x-o.s*.55,o.y-o.s*.3,o.s*.55,o.s*.38,col);ell(c,o.x+o.s*.55,o.y-o.s*.3,o.s*.55,o.s*.38,col);
+    ell(c,o.x-o.s*.45,o.y+o.s*.35,o.s*.42,o.s*.3,col);ell(c,o.x+o.s*.45,o.y+o.s*.35,o.s*.42,o.s*.3,col);
+    ell(c,o.x,o.y,o.s*.16,o.s*.62,"#3b4468");
+    c.strokeStyle="#3b4468";c.lineWidth=3;c.beginPath();c.moveTo(o.x,o.y-o.s*.55);c.quadraticCurveTo(o.x-16,o.y-o.s*1.05,o.x-24,o.y-o.s*1.0);
+    c.moveTo(o.x,o.y-o.s*.55);c.quadraticCurveTo(o.x+16,o.y-o.s*1.05,o.x+24,o.y-o.s*1.0);c.stroke();},
+  fence(c,o){c.fillStyle=o.col||"#c98f5f";for(let i=0;i<5;i++){const x=o.x+i*44;rect(c,x,o.y-o.s,14,o.s,o.col||"#c98f5f");tri(c,x,o.y-o.s,x+7,o.y-o.s-14,x+14,o.y-o.s,o.col||"#c98f5f");}
+    rect(c,o.x-6,o.y-o.s*.72,232,10,o.col||"#c98f5f");rect(c,o.x-6,o.y-o.s*.32,232,10,o.col||"#c98f5f");},
+  kite(c,o){tri(c,o.x,o.y-o.s,o.x+o.s*.7,o.y,o.x,o.y+o.s*1.15,o.col||"#ff5d8f");
+    tri(c,o.x,o.y-o.s,o.x-o.s*.7,o.y,o.x,o.y+o.s*1.15,o.col2||"#ffd76e");
+    c.strokeStyle="rgba(60,60,90,.65)";c.lineWidth=3;c.beginPath();c.moveTo(o.x,o.y+o.s*1.15);
+    c.quadraticCurveTo(o.x-30,o.y+o.s*2.0,o.x+8,o.y+o.s*2.7);c.stroke();
+    [[-14,1.55],[2,1.95],[-8,2.35]].forEach(p=>{tri(c,o.x+p[0]-11,o.y+o.s*p[1],o.x+p[0]+11,o.y+o.s*p[1],o.x+p[0],o.y+o.s*p[1]+16,"#5b8def");});},
+  rocket(c,o){ell(c,o.x,o.y,o.s*.5,o.s,o.col||"#e8ecf7");
+    tri(c,o.x-o.s*.5,o.y-o.s*.55,o.x,o.y-o.s*1.35,o.x+o.s*.5,o.y-o.s*.55,"#ff5d5d");
+    circ(c,o.x,o.y-o.s*.25,o.s*.26,"#aee3ff");c.strokeStyle="#5b8def";c.lineWidth=5;c.beginPath();c.arc(o.x,o.y-o.s*.25,o.s*.26,0,7);c.stroke();
+    tri(c,o.x-o.s*.45,o.y+o.s*.35,o.x-o.s*1.0,o.y+o.s*1.0,o.x-o.s*.4,o.y+o.s*1.0,"#ff5d5d");
+    tri(c,o.x+o.s*.45,o.y+o.s*.35,o.x+o.s*1.0,o.y+o.s*1.0,o.x+o.s*.4,o.y+o.s*1.0,"#ff5d5d");
+    tri(c,o.x-o.s*.22,o.y+o.s*.95,o.x,o.y+o.s*1.7,o.x+o.s*.22,o.y+o.s*.95,"#ffb703");},
+  planet(c,o){circ(c,o.x,o.y,o.s,o.col||"#b388ff");ell(c,o.x-o.s*.3,o.y-o.s*.3,o.s*.35,o.s*.2,"rgba(255,255,255,.35)");
+    c.strokeStyle=o.ring||"#ffd76e";c.lineWidth=9;c.beginPath();c.ellipse(o.x,o.y+o.s*.15,o.s*1.65,o.s*.42,-.18,0,7);c.stroke();}
+};
+
+/* ============ 关卡数据 ============
+   diff: {i:元素下标, set:{改动}, r:判定半径, tip:说明}
+   set.hide=true 表示右图消失；extra 元素只在右图出现（left:false） */
+const LEVELS=[
+{ name:"海边小镇", sky:["#8fd8ff","#e3f6ff"], ground:"#ffe3a3", groundY:452, sea:"#37b6e8", seaY:392,
+  objs:[
+    {t:"sun",x:110,y:100,s:42},{t:"cloud",x:330,y:82,s:52},{t:"cloud",x:610,y:120,s:40},
+    {t:"bird",x:470,y:150,s:26},{t:"bird",x:545,y:105,s:20,col:"#ff7bac"},
+    {t:"house",x:150,y:400,s:78,roof:"#e4572e"},{t:"house",x:330,y:415,s:58,col:"#e8f6ff",roof:"#5b8def"},
+    {t:"tree",x:475,y:430,s:64,fruit:"#ff5d5d"},{t:"lamp",x:560,y:455,s:78},
+    {t:"boat",x:665,y:400,s:52,flag:"#ff5d8f"},{t:"wave",x:120,y:520,s:60},
+    {t:"wave",x:420,y:545,s:70},{t:"wave",x:680,y:520,s:55},
+    {t:"fish",x:250,y:510,s:30},{t:"cat",x:600,y:478,s:34,bow:"#ff5d8f"},
+    {t:"flower",x:70,y:478,s:30,col:"#ff7bac"},{t:"flower",x:420,y:472,s:26,col:"#b388ff"},
+    {t:"balloon",x:725,y:200,s:34,col:"#ff5d8f",left:false}
+  ],
+  diffs:[
+    {i:0,set:{s:30},r:62,tip:"太阳变小了"},
+    {i:3,set:{col:"#ffb703"},r:48,tip:"小鸟换颜色了"},
+    {i:5,set:{roof:"#3fae6a"},r:78,tip:"屋顶变绿了"},
+    {i:7,set:{fruit:"#ffd76e"},r:66,tip:"果子变黄了"},
+    {i:9,set:{flag:null},r:60,tip:"船上的小旗不见了"},
+    {i:13,set:{hide:true},r:52,tip:"小鱼游走了"},
+    {i:17,set:{},r:56,tip:"多了一个气球"}
+  ]},
+{ name:"森林营地", sky:["#b8ecff","#eafff2"], ground:"#8fd694", groundY:440,
+  objs:[
+    {t:"sun",x:700,y:92,s:38},{t:"cloud",x:200,y:80,s:46},{t:"cloud",x:470,y:64,s:36},
+    {t:"mountain",x:120,y:445,s:120},{t:"mountain",x:660,y:445,s:140,col:"#6b84b8"},
+    {t:"pine",x:255,y:452,s:78},{t:"pine",x:545,y:458,s:88},{t:"pine",x:620,y:445,s:60},
+    {t:"tent",x:400,y:500,s:86,col:"#f4a259"},{t:"fire",x:585,y:522,s:58},
+    {t:"tree",x:140,y:492,s:58,fruit:"#ff5d5d"},{t:"mushroom",x:270,y:530,s:34},
+    {t:"mushroom",x:700,y:545,s:26,col:"#b388ff"},{t:"butterfly",x:320,y:250,s:30},
+    {t:"bird",x:520,y:190,s:24,col:"#3fae6a"},{t:"flower",x:90,y:548,s:28,col:"#ffb703"},
+    {t:"flower",x:480,y:555,s:24,col:"#ff7bac"},{t:"grass",x:350,y:565,s:30},
+    {t:"cat",x:185,y:545,s:30,col:"#9aa5b1",left:false}
+  ],
+  diffs:[
+    {i:1,set:{x:262},r:60,tip:"云朵飘走了"},
+    {i:5,set:{col:"#e4572e"},r:70,tip:"松树变红了"},
+    {i:8,set:{col:"#5b8def"},r:86,tip:"帐篷变蓝了"},
+    {i:9,set:{s:34},r:56,tip:"火苗变小了"},
+    {i:11,set:{hide:true},r:50,tip:"蘑菇不见了"},
+    {i:13,set:{col:"#ff7bac"},r:50,tip:"蝴蝶换颜色了"},
+    {i:18,set:{},r:54,tip:"多了一只小猫"}
+  ]},
+{ name:"夜市灯会", sky:["#26315e","#4a3a7a"], ground:"#5b4a8a", groundY:478,
+  objs:[
+    {t:"moon",x:105,y:95,s:40,sky:"#2c3560"},{t:"star",x:300,y:70,s:16},{t:"star",x:520,y:110,s:13},
+    {t:"star",x:680,y:60,s:18},{t:"star",x:420,y:150,s:11},
+    {t:"lantern",x:210,y:185,s:34,col:"#ff5d5d"},{t:"lantern",x:400,y:165,s:30,col:"#ffb703"},
+    {t:"lantern",x:590,y:185,s:34,col:"#ff7bac"},
+    {t:"stall",x:185,y:455,s:92,col:"#ff5d5d"},{t:"stall",x:460,y:465,s:82,col:"#5b8def"},
+    {t:"stall",x:685,y:455,s:76,col:"#3fae6a"},
+    {t:"lamp",x:330,y:520,s:70},{t:"cat",x:580,y:532,s:32,col:"#f4a259",bow:"#5b8def"},
+    {t:"balloon",x:720,y:300,s:30,col:"#b388ff"},{t:"flower",x:80,y:545,s:26,col:"#ffd76e"},
+    {t:"star",x:745,y:150,s:14,left:false}
+  ],
+  diffs:[
+    {i:0,set:{s:28},r:58,tip:"月亮变小了"},
+    {i:2,set:{hide:true},r:42,tip:"一颗星星不见了"},
+    {i:5,set:{col:"#3fae6a"},r:56,tip:"灯笼变绿了"},
+    {i:8,set:{col:"#ffb703"},r:90,tip:"摊位棚子变黄了"},
+    {i:12,set:{bow:"#ff5d8f"},r:54,tip:"小猫蝴蝶结换色了"},
+    {i:13,set:{y:238},r:56,tip:"气球飞高了"},
+    {i:15,set:{},r:44,tip:"多了一颗星星"}
+  ]},
+{ name:"雪山小屋", sky:["#a8d8ff","#f2faff"], ground:"#ffffff", groundY:448,
+  objs:[
+    {t:"sun",x:120,y:95,s:36},{t:"cloud",x:420,y:78,s:48,col:"#ffffff"},{t:"cloud",x:660,y:118,s:38},
+    {t:"mountain",x:150,y:452,s:150},{t:"mountain",x:640,y:452,s:170,col:"#8aa3d4"},
+    {t:"house",x:400,y:430,s:84,roof:"#b84a2e"},{t:"pine",x:255,y:470,s:80,snow:true},
+    {t:"pine",x:545,y:475,s:92,snow:true},{t:"pine",x:615,y:460,s:62,snow:true},
+    {t:"snowman",x:160,y:545,s:52,col:"#e4572e"},{t:"lamp",x:300,y:528,s:72,col:"#ffe9a8"},
+    {t:"bird",x:540,y:180,s:24,col:"#ff7bac"},{t:"cat",x:665,y:535,s:32,col:"#f4a259"},
+    {t:"fence",x:430,y:552,s:52},{t:"star",x:725,y:70,s:15,col:"#ffd76e"},
+    {t:"balloon",x:300,y:205,s:30,col:"#5b8def",left:false}
+  ],
+  diffs:[
+    {i:1,set:{hide:true},r:62,tip:"云朵不见了"},
+    {i:5,set:{roof:"#3fae6a"},r:84,tip:"小屋屋顶变绿了"},
+    {i:7,set:{snow:false},r:78,tip:"松树上的雪没了"},
+    {i:9,set:{col:"#5b8def"},r:66,tip:"雪人围巾变蓝了"},
+    {i:11,set:{x:600},r:50,tip:"小鸟飞走了"},
+    {i:13,set:{col:"#8d5a3b"},r:70,tip:"栅栏变深了"},
+    {i:15,set:{},r:56,tip:"多了一个气球"}
+  ]},
+{ name:"春日花园", sky:["#9fe3ff","#fff7e0"], ground:"#a8e063", groundY:452,
+  objs:[
+    {t:"sun",x:695,y:95,s:40},{t:"cloud",x:180,y:85,s:48},{t:"cloud",x:450,y:66,s:36},
+    {t:"kite",x:330,y:150,s:44},{t:"tree",x:130,y:455,s:88,col:"#ff9ec6",fruit:"#ffffff"},
+    {t:"tree",x:660,y:460,s:76},{t:"house",x:400,y:432,s:70,col:"#fff3e0",roof:"#ff7bac"},
+    {t:"fence",x:70,y:540,s:50},{t:"fence",x:520,y:540,s:50},
+    {t:"flower",x:250,y:520,s:34,col:"#ff5d8f"},{t:"flower",x:330,y:548,s:28,col:"#ffb703"},
+    {t:"flower",x:480,y:525,s:30,col:"#b388ff"},{t:"flower",x:600,y:555,s:26,col:"#ff7bac"},
+    {t:"butterfly",x:520,y:250,s:30,col:"#ffb703"},{t:"butterfly",x:200,y:290,s:24,col:"#5b8def"},
+    {t:"cat",x:400,y:535,s:34,col:"#f4a259",bow:"#ff5d8f"},{t:"bird",x:580,y:150,s:24},
+    {t:"mushroom",x:730,y:545,s:30,left:false}
+  ],
+  diffs:[
+    {i:3,set:{col:"#5b8def",col2:"#ff7bac"},r:62,tip:"风筝换颜色了"},
+    {i:4,set:{col:"#3fae6a"},r:84,tip:"樱花树变绿了"},
+    {i:6,set:{roof:"#5b8def"},r:72,tip:"小屋屋顶变蓝了"},
+    {i:9,set:{s:20},r:50,tip:"花变小了"},
+    {i:13,set:{hide:true},r:50,tip:"蝴蝶飞走了"},
+    {i:15,set:{bow:null},r:54,tip:"小猫蝴蝶结不见了"},
+    {i:17,set:{},r:52,tip:"多了一个蘑菇"}
+  ]},
+{ name:"星空天台", sky:["#141b3d","#2c3a6e"], ground:"#3b4468", groundY:492,
+  objs:[
+    {t:"moon",x:680,y:100,s:44,sky:"#1a2247"},{t:"star",x:120,y:80,s:16},{t:"star",x:300,y:130,s:12},
+    {t:"star",x:470,y:70,s:18},{t:"star",x:580,y:180,s:11},{t:"star",x:200,y:200,s:13},
+    {t:"planet",x:150,y:300,s:42,col:"#b388ff",ring:"#ffd76e"},
+    {t:"rocket",x:420,y:285,s:58},{t:"house",x:150,y:470,s:66,col:"#e8ecf7",roof:"#5b8def"},
+    {t:"house",x:640,y:475,s:74,col:"#fff3e0",roof:"#e4572e"},
+    {t:"lamp",x:320,y:525,s:74},{t:"lamp",x:510,y:525,s:74,col:"#aee3ff"},
+    {t:"cat",x:415,y:532,s:34,col:"#9aa5b1",bow:"#ffd76e"},
+    {t:"tree",x:255,y:505,s:56,col:"#2e7d5b"},{t:"flower",x:730,y:545,s:26,col:"#ff7bac"},
+    {t:"balloon",x:555,y:320,s:28,col:"#ff5d8f",left:false}
+  ],
+  diffs:[
+    {i:3,set:{s:10},r:44,tip:"星星变小了"},
+    {i:6,set:{ring:"#ff7bac"},r:76,tip:"星球的光环换色了"},
+    {i:7,set:{y:225},r:72,tip:"火箭飞高了"},
+    {i:9,set:{roof:"#3fae6a"},r:76,tip:"屋顶变绿了"},
+    {i:11,set:{col:"#ffd76e"},r:54,tip:"路灯变黄了"},
+    {i:12,set:{hide:true},r:54,tip:"小猫不见了"},
+    {i:15,set:{},r:54,tip:"多了一个气球"}
+  ]}
+];
+
+/* ============ 状态 ============ */
+let lv=0, found=new Set(), miss=0, score=0, hints=3, sec=0, timer=null, playing=false, sound=true;
+let wrongMarks=[], hintMark=null;
+const doneLevels=new Set();
+const $=id=>document.getElementById(id);
+const cvL=$("cvL"),cvR=$("cvR");
+
+/* ============ 声音（WebAudio 合成，无外部文件） ============ */
+let AC=null;
+function beep(f,d,type="sine",v=.15){if(!sound)return;try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();
+  const o=AC.createOscillator(),g=AC.createGain();o.type=type;o.frequency.value=f;
+  g.gain.setValueAtTime(v,AC.currentTime);g.gain.exponentialRampToValueAtTime(.001,AC.currentTime+d);
+  o.connect(g).connect(AC.destination);o.start();o.stop(AC.currentTime+d);}catch(e){}}
+const sGood=()=>{beep(880,.15);setTimeout(()=>beep(1320,.22),90);};
+const sBad=()=>beep(180,.25,"square",.07);
+const sWin=()=>[523,659,784,1046].forEach((f,i)=>setTimeout(()=>beep(f,.3),i*130));
+
+/* ============ 场景渲染 ============ */
+function drawScene(cv,side){
+  const c=cv.getContext("2d"),L=LEVELS[lv];
+  const g=c.createLinearGradient(0,0,0,H);g.addColorStop(0,L.sky[0]);g.addColorStop(1,L.sky[1]);
+  c.fillStyle=g;c.fillRect(0,0,W,H);
+  if(L.sea){c.fillStyle=L.sea;c.fillRect(0,L.seaY,W,L.groundY-L.seaY+26);}
+  c.fillStyle=L.ground;c.beginPath();c.moveTo(0,L.groundY);
+  c.quadraticCurveTo(W/2,L.groundY-26,W,L.groundY);c.lineTo(W,H);c.lineTo(0,H);c.closePath();c.fill();
+  L.objs.forEach((o,idx)=>{
+    let oo={...o};
+    if(side==="R"){const d=L.diffs.find(d=>d.i===idx);if(d)oo={...oo,...d.set};}
+    if(oo.hide)return;
+    if(side==="L"&&o.left===false)return;
+    DRAW[oo.t](c,oo);
+  });
+  // 已找到标记：双图同步画圈
+  L.diffs.forEach((d,di)=>{
+    if(!found.has(di))return;
+    const o=L.objs[d.i];
+    c.strokeStyle="#ff2e63";c.lineWidth=6;c.setLineDash([]);
+    c.beginPath();c.arc(o.x,o.y,d.r*.82,0,7);c.stroke();
+    c.strokeStyle="rgba(255,255,255,.9)";c.lineWidth=2;
+    c.beginPath();c.arc(o.x,o.y,d.r*.82+5,0,7);c.stroke();
+    circ(c,o.x+d.r*.58,o.y-d.r*.58,15,"#ff2e63");
+    c.fillStyle="#fff";c.font="bold 17px sans-serif";c.textAlign="center";c.textBaseline="middle";
+    c.fillText("✓",o.x+d.r*.58,o.y-d.r*.58+1);
+  });
+  // 提示圈
+  if(hintMark!==null&&!found.has(hintMark)){
+    const o=L.objs[L.diffs[hintMark].i],r=L.diffs[hintMark].r;
+    c.strokeStyle="#ffb703";c.lineWidth=5;c.setLineDash([12,9]);
+    c.beginPath();c.arc(o.x,o.y,r*1.05,0,7);c.stroke();c.setLineDash([]);
+  }
+  // 点错标记
+  const now=Date.now();
+  wrongMarks=wrongMarks.filter(m=>now-m.t<650);
+  wrongMarks.forEach(m=>{
+    if(m.side!==side)return;
+    c.strokeStyle="#ff2e63";c.lineWidth=7;c.lineCap="round";
+    c.beginPath();c.moveTo(m.x-16,m.y-16);c.lineTo(m.x+16,m.y+16);
+    c.moveTo(m.x+16,m.y-16);c.lineTo(m.x-16,m.y+16);c.stroke();
+  });
+}
+function render(){drawScene(cvL,"L");drawScene(cvR,"R");}
+
+/* ============ HUD ============ */
+function fmt(s){return Math.floor(s/60)+":"+String(s%60).padStart(2,"0");}
+function hud(){
+  const total=LEVELS[lv].diffs.length;
+  $("remain").textContent=total-found.size;
+  $("found").textContent=found.size;
+  $("totalTxt").textContent=total;
+  $("time").textContent=fmt(sec);
+  $("score").textContent=score;
+  $("miss").textContent=miss;
+  $("hintN").textContent=hints;
+  $("prog").style.width=(found.size/total*100)+"%";
+}
+function msg(t){$("msg").textContent=t;}
+
+/* ============ 游戏流程 ============ */
+function startLevel(n){
+  lv=n;found=new Set();miss=0;score=0;hints=3;sec=0;playing=true;wrongMarks=[];hintMark=null;
+  clearInterval(timer);
+  timer=setInterval(()=>{if(playing){sec++;hud();}},1000);
+  document.querySelectorAll(".lv").forEach((b,i)=>{
+    b.classList.toggle("on",i===lv);b.classList.toggle("done",doneLevels.has(i));});
+  $("overlay").classList.remove("show");
+  msg("第 "+(lv+1)+" 关「"+LEVELS[lv].name+"」开始！共 "+LEVELS[lv].diffs.length+" 处不同 🔍");
+  hud();render();
+}
+function click(cv,side,ev){
+  if(!playing)return;
+  const rect=cv.getBoundingClientRect();
+  const x=(ev.clientX-rect.left)*W/rect.width, y=(ev.clientY-rect.top)*H/rect.height;
+  const L=LEVELS[lv];
+  let hit=-1,best=1e9;
+  L.diffs.forEach((d,di)=>{
+    if(found.has(di))return;
+    const o=L.objs[d.i],dist=Math.hypot(x-o.x,y-o.y);
+    if(dist<d.r&&dist<best){best=dist;hit=di;}
+  });
+  if(hit>=0){
+    found.add(hit);hintMark=null;
+    const gain=Math.max(60,150-sec);score+=gain;sGood();
+    msg("找到了！"+L.diffs[hit].tip+" 🎯 +"+gain+" 分，还剩 "+(L.diffs.length-found.size)+" 处");
+    render();hud();
+    if(found.size===L.diffs.length)win();
+  }else{
+    miss++;score=Math.max(0,score-30);sBad();
+    wrongMarks.push({x,y,side,t:Date.now()});
+    const p=side==="L"?$("panelL"):$("panelR");
+    p.classList.remove("shake");void p.offsetWidth;p.classList.add("shake");
+    msg("这里一样哦，再仔细看看 👀 -30 分");
+    render();hud();
+    setTimeout(render,700);
+  }
+}
+function win(){
+  playing=false;clearInterval(timer);doneLevels.add(lv);
+  const bonus=Math.max(0,300-sec*2-miss*20);score+=bonus;sWin();hud();
+  const stars=miss===0&&sec<120?"★★★":(miss<=3?"★★☆":"★☆☆");
+  $("stars").textContent=stars;
+  $("winTitle").textContent="「"+LEVELS[lv].name+"」全部找到啦！🎉";
+  $("winInfo").textContent="用时 "+fmt(sec)+" · 点错 "+miss+" 次 · 总分 "+score+"（通关奖励 +"+bonus+"）";
+  $("nextBtn").textContent=lv<LEVELS.length-1?"下一关 →":"🏆 全部通关，再来一轮";
+  document.querySelectorAll(".lv").forEach((b,i)=>b.classList.toggle("done",doneLevels.has(i)));
+  setTimeout(()=>$("overlay").classList.add("show"),450);
+}
+function useHint(){
+  if(!playing)return;
+  if(hints<=0){msg("提示用完啦，靠眼睛了 👀");return;}
+  const left=LEVELS[lv].diffs.map((d,i)=>i).filter(i=>!found.has(i));
+  if(!left.length)return;
+  hints--;score=Math.max(0,score-50);
+  hintMark=left[Math.floor(Math.random()*left.length)];
+  msg("提示：黄色虚线圈里有一处不同 💡 -50 分");
+  render();hud();
+}
+
+/* ============ 事件 ============ */
+cvL.addEventListener("click",e=>click(cvL,"L",e));
+cvR.addEventListener("click",e=>click(cvR,"R",e));
+$("hintBtn").onclick=useHint;
+$("restartBtn").onclick=()=>startLevel(lv);
+$("againBtn").onclick=()=>startLevel(lv);
+$("nextBtn").onclick=()=>startLevel((lv+1)%LEVELS.length);
+$("soundBtn").onclick=e=>{sound=!sound;e.target.textContent=sound?"🔊 声音":"🔇 静音";};
+document.addEventListener("keydown",e=>{
+  if(e.key==="h"||e.key==="H")useHint();
+  else if(e.key==="r"||e.key==="R")startLevel(lv);
+  else if(e.key>="1"&&e.key<="6")startLevel(+e.key-1);
+});
+const nav=$("levels");
+LEVELS.forEach((L,i)=>{
+  const b=document.createElement("button");b.className="lv";b.textContent=(i+1)+". "+L.name;
+  b.onclick=()=>startLevel(i);nav.appendChild(b);
+});
+
+/* 截图演示模式：?demo=关卡,已找到数 —— 预置标记，方便展示 */
+const q=new URLSearchParams(location.search);
+startLevel(Math.min(LEVELS.length-1,Math.max(0,+(q.get("level")||0))));
+if(q.has("demo")){
+  const n=Math.min(LEVELS[lv].diffs.length-1,+(q.get("demo")||2));
+  for(let i=0;i<n;i++)found.add(i);
+  score=n*130;sec=47;playing=true;hud();render();
+  msg("已找到 "+n+" 处，还剩 "+(LEVELS[lv].diffs.length-n)+" 处，继续加油 🔍");
+}
+</script>
+</body>
+</html>
