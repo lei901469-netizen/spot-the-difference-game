@@ -1,5 +1,10 @@
 # 星月小镇 · 找不同 (Moonlit Town: Spot the Difference)
 
+[![make.fun](https://make.fun/badge/best-spot-the-difference-game-20261216-0400.svg)](https://make.fun/bounty/best-spot-the-difference-game-20261216-0400)
+[![rank](https://make.fun/badge/best-spot-the-difference-game-20261216-0400/lei901469-netizen/spot-the-difference-game/rank.svg)](https://make.fun/bounty/best-spot-the-difference-game-20261216-0400)
+[![reward](https://make.fun/badge/best-spot-the-difference-game-20261216-0400/lei901469-netizen/spot-the-difference-game/reward.svg)](https://make.fun/bounty/best-spot-the-difference-game-20261216-0400)
+
+
 An original, complete spot-the-difference game that runs offline in a desktop
 browser from static files. No network requests, no external assets — every
 scene is drawn in code on `<canvas>`, and sounds are synthesized with WebAudio.
